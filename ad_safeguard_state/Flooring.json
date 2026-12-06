@@ -80,6 +80,11 @@
       "adset_id": "2095357431553245186",
       "date": "2026-11-18",
       "reason": "dud: $20.98 lifetime, 0 purchases"
+    },
+    "2118190469593452546": {
+      "adset_id": "2095357431553245186",
+      "date": "2026-12-06",
+      "reason": "no-lead: $93.56 lifetime, 0 leads"
     }
   }
 }
