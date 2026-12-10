@@ -1,0 +1,56 @@
+name: AG | RF spend/ROAS guard (every 2 hours)
+
+# LIVE from the start (user-specified rule, 2026-12-10): pauses the "AG | RF"
+# NewsBreak campaign if TODAY's spend crosses $200 while TODAY's ROAS is
+# still under 1.0 (not profitable). Complements, not replaces,
+# newsbreak-campaign-safeguard's own tuned Layer 1 (every 30 min, $20/$40
+# min spend, 0.5 ROAS floor) -- see rf_spend_guard.py's own docstring for
+# why both exist.
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write  # needed to commit rf_spend_guard_state.json and logs/ back to the repo
+
+jobs:
+  rf-spend-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run RF spend/ROAS guard
+        env:
+          NEWSBREAK_ACCESS_TOKEN: ${{ secrets.NEWSBREAK_ACCESS_TOKEN }}
+        run: python .claude/skills/newsbreak-rf-spend-guard/scripts/rf_spend_guard.py --execute
+
+      - name: Commit updated state and logs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p logs/rf-spend-guard
+          git add rf_spend_guard_state.json logs/rf-spend-guard/
+          if git diff --staged --quiet; then
+            echo "No state/log changes to commit."
+          else
+            git commit -m "RF spend/ROAS guard state/log update"
+            for attempt in 1 2 3; do
+              if git push; then
+                break
+              fi
+              echo "Push rejected (attempt $attempt/3) -- pulling and retrying..."
+              git pull --rebase origin master
+              if [ "$attempt" = "3" ]; then
+                echo "::error::Push still failing after 3 attempts."
+                exit 1
+              fi
+            done
+          fi
