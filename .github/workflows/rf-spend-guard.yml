@@ -8,7 +8,13 @@ name: AG | RF spend/ROAS guard (every 2 hours)
 # why both exist.
 on:
   schedule:
-    - cron: "0 */2 * * *"
+    # Offset 7 minutes past the hour (not :00) -- GitHub's own docs warn
+    # schedules anchored exactly on the hour share the same trigger instant
+    # as a huge number of other repos worldwide and can be delayed/dropped
+    # during high load. Confirmed live 2026-12-11: "0 */2 * * *" produced
+    # zero runs over ~24h despite being state=active (verified via the
+    # Actions API) -- switched off the top-of-hour slot to avoid that.
+    - cron: "7 */2 * * *"
   workflow_dispatch: {}
 
 permissions:
