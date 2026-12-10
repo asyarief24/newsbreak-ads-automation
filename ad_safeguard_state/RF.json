@@ -120,6 +120,21 @@
       "adset_id": "2094952544982056961",
       "date": "2026-12-09",
       "reason": "dud: $17.29 lifetime, 0 purchases"
+    },
+    "2122459712378433538": {
+      "adset_id": "2094952544982056961",
+      "date": "2026-12-10",
+      "reason": "bad-ROAS: $32.95 lifetime, ROAS 0.33"
+    },
+    "2122462814259179521": {
+      "adset_id": "2094952544982056961",
+      "date": "2026-12-10",
+      "reason": "dud: $15.82 lifetime, 0 purchases"
+    },
+    "2122473338376089602": {
+      "adset_id": "2094952544982056961",
+      "date": "2026-12-10",
+      "reason": "dud: $17.26 lifetime, 0 purchases"
     }
   }
 }
