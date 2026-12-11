@@ -3,7 +3,13 @@
 Run FROM this project's root (needs `from src import ...` to resolve):
     python .claude/skills/cross-platform-overview/scripts/newsbreak_metrics.py --since 2026-09-10 --until 2026-09-16
 
-Prints one JSON object to stdout: {account_key: {account_name, spend, clicks, sold_leads, revenue}}.
+Prints one JSON object to stdout: {account_key: {account_name, spend, clicks,
+sold_leads, revenue, campaigns: [{campaign_name, spend, clicks, sold_leads,
+revenue}, ...]}}. Queried at dimensions=["CAMPAIGN"] (not ["AD_ACCOUNT"]) so
+the account-level totals and the per-campaign breakdown come from the exact
+same rows -- no risk of the two ever disagreeing. The campaign name comes
+back on the row's own "campaign" field (confirmed live 2026-12-11) -- NOT
+"campaignName", despite "campaignId" being camelCase right next to it.
 
 "Sold leads" / revenue = each account's own `purchase_event_type`
 (accounts.json), the real payment/revenue event -- NOT `lead_event_types`,
@@ -67,20 +73,30 @@ def main():
 
             if not purchase_type:
                 report = api.get_report(
-                    ad_account_id, dimensions=["AD_ACCOUNT"], metrics=["COST", "CLICK"],
+                    ad_account_id, dimensions=["CAMPAIGN"], metrics=["COST", "CLICK"],
                     date_range="FIXED", start_date=args.since, end_date=args.until,
                     timezone="America/New_York",
                 )
                 rows = report.get("rows", [])
                 spend = sum(float(r.get("costDecimal", r.get("cost", 0)) or 0) for r in rows) / 100
                 clicks = sum(int(r.get("click", 0) or 0) for r in rows)
+                campaigns = sorted((
+                    {
+                        "campaign_name": r.get("campaign", "(unnamed)"),
+                        "spend": round(float(r.get("costDecimal", r.get("cost", 0)) or 0) / 100, 2),
+                        "clicks": int(r.get("click", 0) or 0),
+                        "sold_leads": None,
+                        "revenue": None,
+                    } for r in rows
+                ), key=lambda c: -c["spend"])
                 out[name] = {"account_name": account_name, "spend": round(spend, 2),
                               "clicks": clicks, "sold_leads": None, "revenue": None,
+                              "campaigns": campaigns,
                               "note": "no purchase_event_type configured"}
                 continue
 
             report = api.get_report(
-                ad_account_id, dimensions=["AD_ACCOUNT"], metrics=["COST", "CLICK"],
+                ad_account_id, dimensions=["CAMPAIGN"], metrics=["COST", "CLICK"],
                 date_range="FIXED", start_date=args.since, end_date=args.until,
                 event_metrics=[{"eventType": purchase_type, "metrics": ["COUNT", "VALUE"]}],
                 timezone="America/New_York",
@@ -90,19 +106,35 @@ def main():
             clicks = 0
             sold_leads = 0
             revenue = 0.0
+            campaigns = []
             for row in rows:
-                spend += float(row.get("costDecimal", row.get("cost", 0)) or 0) / 100
-                clicks += int(row.get("click", 0) or 0)
+                row_spend = float(row.get("costDecimal", row.get("cost", 0)) or 0) / 100
+                row_clicks = int(row.get("click", 0) or 0)
                 ec = row.get("eventCount", {}) or {}
                 ev = row.get("eventValue", {}) or {}
-                sold_leads += int(ec.get(purchase_type, 0) or 0)
-                revenue += float(ev.get(purchase_type, 0) or 0) / 100
+                row_sold_leads = int(ec.get(purchase_type, 0) or 0)
+                row_revenue = float(ev.get(purchase_type, 0) or 0) / 100
+
+                spend += row_spend
+                clicks += row_clicks
+                sold_leads += row_sold_leads
+                revenue += row_revenue
+                campaigns.append({
+                    "campaign_name": row.get("campaign", "(unnamed)"),
+                    "spend": round(row_spend, 2),
+                    "clicks": row_clicks,
+                    "sold_leads": row_sold_leads,
+                    "revenue": round(row_revenue, 2),
+                })
+
+            campaigns.sort(key=lambda c: -c["spend"])
             out[name] = {
                 "account_name": account_name,
                 "spend": round(spend, 2),
                 "clicks": clicks,
                 "sold_leads": sold_leads,
                 "revenue": round(revenue, 2),
+                "campaigns": campaigns,
             }
         except Exception as e:
             out[name] = {"account_name": name, "error": str(e)}
