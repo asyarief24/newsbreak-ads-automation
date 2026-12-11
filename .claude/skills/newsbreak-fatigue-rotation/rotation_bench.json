@@ -1,0 +1,89 @@
+{
+  "_comment": "Paused ads worth reconsidering before building fresh creative from scratch. Ranked best-first by last known ROAS. Updated manually whenever a bench candidate gets promoted/retired or a new ad gets paused into the bench -- not auto-maintained by any script yet.",
+  "bench": [
+    {
+      "ad_id": "2118195989830193154",
+      "name": "IMG d7a9c3cd",
+      "last_roas": 0.92,
+      "note": "largest real sample on the bench ($253.70 lifetime spend), close to breakeven"
+    },
+    {
+      "ad_id": "2115798549487349761",
+      "name": "IMG b3622407",
+      "last_roas": 0.99,
+      "note": "breakeven, $51.69 lifetime spend"
+    },
+    {
+      "ad_id": "2122472529030606849",
+      "name": "IMG 2 V 12",
+      "last_roas": 0.97,
+      "note": "seniors angle, bold-text format -- same family as IMG 2 V 13 workhorse"
+    },
+    {
+      "ad_id": "2122465036242055169",
+      "name": "IMG 2 V 6",
+      "last_roas": 0.80,
+      "note": "seniors angle, bold-text format"
+    },
+    {
+      "ad_id": "2131185476615958530",
+      "name": "IMG NewsAlert - Curiosity",
+      "last_roas": null,
+      "note": "paused 2026-12-11 for zero delivery over 7 days, not a performance verdict -- worth retrying once the active pool is less crowded"
+    },
+    {
+      "ad_id": "2131185480348889089",
+      "name": "IMG NewsAlert - Seniors",
+      "last_roas": null,
+      "note": "paused 2026-12-11 for zero delivery over 7 days, not a performance verdict"
+    },
+    {
+      "ad_id": "2131187515311943682",
+      "name": "IMG TextMsg - Seniors",
+      "last_roas": null,
+      "note": "paused 2026-12-11 for zero delivery over 7 days, not a performance verdict -- was the challenger for the IMG 2 V 13 workhorse"
+    },
+    {
+      "ad_id": "2131196407014895617",
+      "name": "IMG Text - Overpay",
+      "last_roas": null,
+      "note": "paused 2026-12-11 for zero delivery over 7 days, not a performance verdict"
+    },
+    {
+      "ad_id": "2131196455920480257",
+      "name": "IMG Tweet - Local",
+      "last_roas": null,
+      "note": "paused 2026-12-11 for zero delivery over 7 days, not a performance verdict"
+    },
+    {
+      "ad_id": "2131196479291142145",
+      "name": "IMG Reddit - Regret",
+      "last_roas": null,
+      "note": "paused 2026-12-11 for zero delivery over 7 days, not a performance verdict"
+    },
+    {
+      "ad_id": "2122462814259179521",
+      "name": "IMG 2 V 4",
+      "last_roas": 0.00,
+      "note": "undertested (<$20 lifetime spend, 0 conversions) -- not proven bad, just thin data"
+    },
+    {
+      "ad_id": "2122465614962360321",
+      "name": "IMG 2 V 7",
+      "last_roas": 0.00,
+      "note": "undertested (<$20 lifetime spend, 0 conversions)"
+    },
+    {
+      "ad_id": "2122472915018448898",
+      "name": "IMG 2 V 14",
+      "last_roas": 0.00,
+      "note": "undertested (<$10 lifetime spend, 0 conversions)"
+    },
+    {
+      "ad_id": "2122473088524222465",
+      "name": "IMG 2 V 15",
+      "last_roas": 0.00,
+      "note": "undertested (<$20 lifetime spend, 0 conversions)"
+    }
+  ]
+}

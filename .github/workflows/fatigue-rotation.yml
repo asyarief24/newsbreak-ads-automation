@@ -1,0 +1,60 @@
+name: AG | RF fatigue & rotation check (daily)
+
+# LIVE from the start (user-specified rule, 2026-12-11): read-only report,
+# never pauses/reactivates anything on its own -- see
+# newsbreak-fatigue-rotation/scripts/fatigue_rotation.py's own docstring
+# for exactly what it checks (core-winner fatigue watch + challenger
+# rotation classification + rotation-bench suggestions).
+on:
+  schedule:
+    # Offset 13 minutes past noon UTC (not an exact hour) -- same reasoning
+    # as rf-spend-guard.yml's own offset: GitHub's docs warn schedules
+    # anchored on the hour share the same trigger instant as a huge number
+    # of other repos and can be delayed/dropped during high load.
+    - cron: "13 12 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write  # needed to commit logs/fatigue-rotation/ back to the repo
+
+jobs:
+  fatigue-rotation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run fatigue & rotation check
+        env:
+          NEWSBREAK_ACCESS_TOKEN: ${{ secrets.NEWSBREAK_ACCESS_TOKEN }}
+        run: python .claude/skills/newsbreak-fatigue-rotation/scripts/fatigue_rotation.py
+
+      - name: Commit updated log
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # `|| true` -- same reasoning as rf-spend-guard.yml: git add on a
+          # path that doesn't exist yet would otherwise abort this step.
+          git add logs/fatigue-rotation/ 2>/dev/null || true
+          if git diff --staged --quiet; then
+            echo "No log changes to commit."
+          else
+            git commit -m "Fatigue & rotation check log update"
+            for attempt in 1 2 3; do
+              if git push; then
+                break
+              fi
+              echo "Push rejected (attempt $attempt/3) -- pulling and retrying..."
+              git pull --rebase origin master
+              if [ "$attempt" = "3" ]; then
+                echo "::error::Push still failing after 3 attempts."
+                exit 1
+              fi
+            done
+          fi
