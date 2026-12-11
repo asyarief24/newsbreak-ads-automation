@@ -263,7 +263,18 @@ def main():
         roas_display = f"{perf['roas']:.2f}" if perf.get("roas") is not None else "n/a"
         note = ""
 
-        if verdict == "EARLY_KILL" and a["id"] not in state["auto_paused"]:
+        if verdict == "EARLY_KILL":
+            prior = state["auto_paused"].get(a["id"])
+            kill_count = (prior["kill_count"] if prior else 0) + 1
+            # 1st EARLY_KILL -- TEMPORARY: back to rotation_bench.json, eligible
+            # for reactivation (a $25-spend sample is real but still small).
+            # 2nd+ EARLY_KILL on the SAME ad_id (i.e. it was pulled off the
+            # bench, re-tested, and failed the exact same way again) --
+            # PERMANENT: that's now two independent negative samples on the
+            # same creative, pulled out of the bench entirely rather than
+            # being offered again as a "next candidate" forever.
+            disposition = "TEMPORARY -- back to rotation bench" if kill_count == 1 else "PERMANENT -- removed from bench"
+
             if args.execute:
                 nb.update_ad_status(a["id"], "OFF")
                 state["auto_paused"][a["id"]] = {
@@ -271,21 +282,25 @@ def main():
                     "date": date_str(utc_today()),
                     "spend": perf["spend"],
                     "conversions": perf["conversions"],
+                    "kill_count": kill_count,
                 }
-                bench.insert(0, {
-                    "ad_id": a["id"],
-                    "name": a["name"],
-                    "last_roas": 0.0,
-                    "note": f"auto-paused {date_str(utc_today())} by fatigue_rotation.py -- "
-                            f"EARLY_KILL (${perf['spend']:.2f} spend, 0 conversions)",
-                })
-                note = " -- **AUTO-PAUSED just now** (0 conversions at this spend)"
+                bench = [e for e in bench if e["ad_id"] != a["id"]]  # drop any stale entry first
+                if kill_count == 1:
+                    bench.insert(0, {
+                        "ad_id": a["id"],
+                        "name": a["name"],
+                        "last_roas": 0.0,
+                        "note": f"auto-paused {date_str(utc_today())} by fatigue_rotation.py -- "
+                                f"EARLY_KILL (${perf['spend']:.2f} spend, 0 conversions), 1st time",
+                    })
+                note = f" -- **AUTO-PAUSED just now ({disposition})**"
                 actions_taken.append(
-                    f"Paused {a['name']} (ad_id {a['id']}): spend=${perf['spend']:.2f}, "
+                    f"Paused {a['name']} (ad_id {a['id']}), {disposition}: spend=${perf['spend']:.2f}, "
                     f"conversions=0 -- real negative signal, no reason to keep spending on it."
+                    + ("" if kill_count == 1 else f" This is kill #{kill_count} on this exact ad -- retired for good, not re-offered from the bench.")
                 )
             else:
-                note = " -- would auto-pause (run with --execute)"
+                note = f" -- would auto-pause ({disposition}) (run with --execute)"
 
         lines.append(
             f"- {a['name']}: spend=${perf['spend']:.2f} conv={perf['conversions']} "
