@@ -43,7 +43,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           mkdir -p logs/rf-spend-guard
-          git add rf_spend_guard_state.json logs/rf-spend-guard/
+          # `|| true` -- on a healthy day (no trip/resume) neither file gets
+          # written at all, so `git add` on a path that doesn't exist yet
+          # would otherwise fail outright (fatal: pathspec ... did not match
+          # any files) and abort this step under bash's default `set -e`.
+          git add rf_spend_guard_state.json logs/rf-spend-guard/ 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "No state/log changes to commit."
           else
