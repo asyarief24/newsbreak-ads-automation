@@ -1,10 +1,14 @@
 name: AG | RF fatigue & rotation check (daily)
 
-# LIVE from the start (user-specified rule, 2026-12-11): read-only report,
-# never pauses/reactivates anything on its own -- see
-# newsbreak-fatigue-rotation/scripts/fatigue_rotation.py's own docstring
-# for exactly what it checks (core-winner fatigue watch + challenger
-# rotation classification + rotation-bench suggestions).
+# Runs with --execute (user-approved 2026-12-11): the ONLY write this
+# makes is auto-pausing a challenger classified EARLY_KILL (real spend,
+# zero conversions -- the one verdict unambiguous enough to not need a
+# human review first). Every other classification (STARVED,
+# BURN_IN_REACHED, core-winner fatigue) stays report-only -- see
+# newsbreak-fatigue-rotation/scripts/fatigue_rotation.py's own docstring.
+# The user reviews what this did each morning via their own routine
+# (overview report / "daily optimize"), reading today's
+# logs/fatigue-rotation/<date>.md "ACTIONS TAKEN TODAY" section.
 on:
   schedule:
     # Offset 13 minutes past noon UTC (not an exact hour) -- same reasoning
@@ -33,15 +37,17 @@ jobs:
       - name: Run fatigue & rotation check
         env:
           NEWSBREAK_ACCESS_TOKEN: ${{ secrets.NEWSBREAK_ACCESS_TOKEN }}
-        run: python .claude/skills/newsbreak-fatigue-rotation/scripts/fatigue_rotation.py
+        run: python .claude/skills/newsbreak-fatigue-rotation/scripts/fatigue_rotation.py --execute
 
-      - name: Commit updated log
+      - name: Commit updated log and state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # `|| true` -- same reasoning as rf-spend-guard.yml: git add on a
           # path that doesn't exist yet would otherwise abort this step.
           git add logs/fatigue-rotation/ 2>/dev/null || true
+          git add .claude/skills/newsbreak-fatigue-rotation/rotation_bench.json 2>/dev/null || true
+          git add .claude/skills/newsbreak-fatigue-rotation/fatigue_rotation_state.json 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "No log changes to commit."
           else

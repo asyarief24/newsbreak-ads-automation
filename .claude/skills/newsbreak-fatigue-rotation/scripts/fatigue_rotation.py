@@ -1,26 +1,36 @@
 #!/usr/bin/env python
-"""Read-only diagnostic for AG | RF's TCPA 27 ad set -- NOT a safeguard,
-makes zero writes ever (no --execute flag exists). Reports two separate
-things and recommends next actions; a human (or Claude) still decides
-whether to act, same as meta-analyze-recommend's own role on the Meta
-side.
+"""Fatigue watch + challenger rotation for AG | RF's TCPA 27 ad set.
+
+Mostly a read-only diagnostic, with ONE narrow write path: with
+--execute, a challenger classified EARLY_KILL (real spend, zero
+conversions -- the one verdict unambiguous enough not to need a human
+judgment call) gets auto-paused and moved into rotation_bench.json.
+Every other classification (STARVED, BURN_IN_REACHED, and the core-winner
+fatigue flags) stays report-only -- those are genuine judgment calls
+(which bench ad to pull in, whether a borderline burn-in loss is worth
+reconsidering later) that the user reviews by hand, same role
+meta-analyze-recommend plays on the Meta side. Without --execute, this
+makes zero writes at all, just like before.
 
 1. FATIGUE WATCH (core winners only) -- compares each core winner's
    trailing 3-day CTR/CPM against its own prior 3-day window. Flags
    fatigue if CTR is down AND CPM is up by >= FATIGUE_PCT (10%, matching
    meta-ad-hogging-safeguard's own fatigue threshold on the Meta side) --
    catches a winner wearing out before ROAS actually confirms it.
+   Report-only -- rotating out a core winner is never automatic.
 
 2. CHALLENGER ROTATION (everything else currently active) -- for each
    non-core-winner ad, reports lifetime-since-launch spend/conversions/
    ROAS and classifies it as one of:
      - STARVED: active >= STARVATION_DAYS days with < STARVATION_MIN_IMPR
-       impressions -- not getting a fair test at all, candidate to pause
-       and free the slot for something else.
+       impressions -- not getting a fair test at all. Report-only.
      - EARLY_KILL: spend >= EARLY_KILL_SPEND_USD with zero conversions --
-       real negative signal, don't need to wait for full burn-in.
+       real negative signal, don't need to wait for full burn-in. **Auto-
+       paused when run with --execute** (see fatigue_rotation_state.json
+       below for the idempotency/dedup mechanics).
      - BURN_IN_REACHED: spend >= BURNIN_SPEND_USD -- enough signal to
        judge; reports ROAS so a promote/hold/cut call can be made.
+       Report-only -- which bench ad replaces it is a judgment call.
      - WATCHING: still under every threshold above -- too early to judge,
        leave it running.
 
@@ -34,13 +44,21 @@ for this one account/ad set -- deliberately simple, matching
 rf_spend_guard.py's own convention, rather than building a generic
 multi-account framework this project doesn't need yet.
 
+fatigue_rotation_state.json (same folder as rotation_bench.json) records
+every ad_id this script has ever auto-paused, so a second run on an
+already-handled ad doesn't try to pause it again (harmless -- it's
+already OFF -- but would otherwise re-log a stale "ACTION TAKEN" every
+single day forever) or duplicate its rotation_bench.json entry.
+
 No notification of any kind -- prints to console and appends to
 logs/fatigue-rotation/<UTC date>.md, same "only log when there's
 something to say" convention as the other safeguards in this project
 (though this one logs every run's full report, since -- unlike a
 pause/resume safeguard -- there's no "healthy, nothing happened" case
 that's safe to skip: the challenger classifications are the whole point
-of running this at all).
+of running this at all). The user's own daily routine (overview
+report / "daily optimize") is where any --execute actions actually get
+surfaced and explained -- this script itself sends nothing proactively.
 """
 import argparse
 import json
@@ -71,6 +89,7 @@ EARLY_KILL_SPEND_USD = 25.0
 BURNIN_SPEND_USD = 40.0
 
 BENCH_PATH = Path(__file__).resolve().parent.parent / "rotation_bench.json"
+STATE_PATH = Path(__file__).resolve().parent.parent / "fatigue_rotation_state.json"
 LOG_DIR = PROJECT_ROOT / "logs" / "fatigue-rotation"
 
 
@@ -186,15 +205,38 @@ def load_bench() -> list:
     return json.loads(BENCH_PATH.read_text()).get("bench", [])
 
 
+def save_bench(bench: list) -> None:
+    BENCH_PATH.write_text(json.dumps({"_comment": json.loads(BENCH_PATH.read_text())["_comment"], "bench": bench}, indent=2) + "\n")
+
+
+def load_state() -> dict:
+    if not STATE_PATH.is_file():
+        return {"auto_paused": {}}
+    return json.loads(STATE_PATH.read_text())
+
+
+def save_state(state: dict) -> None:
+    STATE_PATH.write_text(json.dumps(state, indent=2) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()  # no flags -- read-only, nothing to toggle
+    parser.add_argument(
+        "--execute", action="store_true",
+        help="Actually pause EARLY_KILL ads (and record them in rotation_bench.json). "
+             "Without this flag, EARLY_KILL is reported but nothing is paused.",
+    )
+    args = parser.parse_args()
 
     account = config.get_account("RF")
     ad_account_id = account["ad_account_id"]
 
     ads = nb.get_ads(ad_account_id, ad_set_ids=[AD_SET_ID], page_size=200)
     active_ads = [a for a in ads.get("list", []) if a["status"] == "ON"]
+
+    state = load_state()
+    bench = load_bench()
+    actions_taken = []
 
     lines = [f"# Fatigue & rotation check -- {date_str(utc_today())}", ""]
 
@@ -219,15 +261,40 @@ def main():
         perf = lifetime_since_launch(ad_account_id, a["id"], int(a["createTime"]))
         verdict = classify_challenger(perf)
         roas_display = f"{perf['roas']:.2f}" if perf.get("roas") is not None else "n/a"
+        note = ""
+
+        if verdict == "EARLY_KILL" and a["id"] not in state["auto_paused"]:
+            if args.execute:
+                nb.update_ad_status(a["id"], "OFF")
+                state["auto_paused"][a["id"]] = {
+                    "name": a["name"],
+                    "date": date_str(utc_today()),
+                    "spend": perf["spend"],
+                    "conversions": perf["conversions"],
+                }
+                bench.insert(0, {
+                    "ad_id": a["id"],
+                    "name": a["name"],
+                    "last_roas": 0.0,
+                    "note": f"auto-paused {date_str(utc_today())} by fatigue_rotation.py -- "
+                            f"EARLY_KILL (${perf['spend']:.2f} spend, 0 conversions)",
+                })
+                note = " -- **AUTO-PAUSED just now** (0 conversions at this spend)"
+                actions_taken.append(
+                    f"Paused {a['name']} (ad_id {a['id']}): spend=${perf['spend']:.2f}, "
+                    f"conversions=0 -- real negative signal, no reason to keep spending on it."
+                )
+            else:
+                note = " -- would auto-pause (run with --execute)"
+
         lines.append(
             f"- {a['name']}: spend=${perf['spend']:.2f} conv={perf['conversions']} "
             f"roas={roas_display} impressions={perf['impressions']} "
-            f"days_active={perf['days_active']} -- **{verdict}**"
+            f"days_active={perf['days_active']} -- **{verdict}**{note}"
         )
 
     lines.append("")
     lines.append("## Rotation bench (next candidates if a slot frees up)")
-    bench = load_bench()
     if not bench:
         lines.append("- rotation_bench.json not found or empty")
     else:
@@ -237,9 +304,19 @@ def main():
                 f"{entry.get('note', '')}"
             )
 
+    if actions_taken:
+        lines.append("")
+        lines.append("## ACTIONS TAKEN TODAY")
+        for a in actions_taken:
+            lines.append(f"- {a}")
+
     report = "\n".join(lines)
     print(report)
     log_line(report)
+
+    if actions_taken:
+        save_state(state)
+        save_bench(bench)
 
 
 if __name__ == "__main__":
