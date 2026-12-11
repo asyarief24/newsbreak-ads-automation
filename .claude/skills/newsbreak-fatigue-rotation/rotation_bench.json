@@ -65,7 +65,7 @@
       "ad_id": "2122462814259179521",
       "name": "IMG 2 V 4",
       "last_roas": 0.00,
-      "note": "undertested (<$20 lifetime spend, 0 conversions) -- not proven bad, just thin data"
+      "note": "killed by ad_hogging_safeguard's lifetime backstop 2026-12-10 -- dud: $15.82 lifetime spend, 0 purchases. A real (if small-sample) negative verdict, not just thin/undertested data -- lower priority than the other bench entries if a slot opens up"
     },
     {
       "ad_id": "2122465614962360321",
