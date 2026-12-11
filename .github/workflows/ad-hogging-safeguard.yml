@@ -12,8 +12,8 @@ name: Ad hogging safeguard (every 15 min)
 # was only on for burn-in review; see campaign-safeguard.yml's own header
 # for why (log-volume/git-collision risk at scale on the Meta side).
 on:
-  schedule:
-    - cron: "*/15 * * * *"
+  # Schedule disabled 2026-12-11 at the user's request -- manual trigger
+  # still available below (workflow_dispatch).
   workflow_dispatch:
     inputs:
       account:
