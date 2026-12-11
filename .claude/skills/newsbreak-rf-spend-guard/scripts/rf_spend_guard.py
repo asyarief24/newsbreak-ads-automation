@@ -3,8 +3,19 @@
 hours, against AG's own "AG | RF" NewsBreak account only. User-specified
 rule (2026-12-10), deliberately simple and distinct from
 newsbreak-campaign-safeguard's own tuned 4-layer design for this same
-account: once TODAY's spend crosses SPEND_THRESHOLD_USD while TODAY's ROAS
-is still below ROAS_FLOOR, pause the whole campaign.
+account: once TODAY's spend crosses BUDGET_THRESHOLD_PCT (20%) of the
+account's own currently-active daily ad set budget while TODAY's ROAS is
+still below ROAS_FLOOR, pause the whole campaign.
+
+Re-tuned 2026-12-11 (user-specified) from a flat $200 to a proportional
+20%-of-budget trip-wire, computed live each run rather than hardcoded --
+TCPA 27's budget was just dropped from $8,100/day to $1,500/day the same
+day, and a fixed dollar threshold would otherwise go stale again exactly
+like the account-ID/cron-timing staleness bugs already hit elsewhere in
+this project. At $1,500/day this lands at $300 -- a deliberately higher
+bar than the old $200, since more spend should be let through before
+judging a single day's ROAS, given how much day-to-day ROAS has swung in
+this account's own real history (0.43 to 2.19 over the trailing 30 days).
 
 This is NOT a replacement for campaign_safeguard.py's existing Layer 1
 (ROAS-vs-spend throttle, $20/$40 min spend, 0.5 ROAS floor) -- that one
@@ -41,7 +52,7 @@ from src import config, newsbreak_api as nb  # noqa: E402
 STATE_PATH = PROJECT_ROOT / "rf_spend_guard_state.json"
 LOG_DIR = PROJECT_ROOT / "logs" / "rf-spend-guard"
 
-SPEND_THRESHOLD_USD = 200.0
+BUDGET_THRESHOLD_PCT = 0.20
 ROAS_FLOOR = 1.0
 
 
@@ -65,6 +76,19 @@ def log_line(line: str) -> None:
     ts = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
     with path.open("a") as f:
         f.write(f"- {ts} -- {line}\n")
+
+
+def active_daily_budget_usd(ad_account_id: str, campaign_id: str) -> float:
+    """Sums the DAILY budget (in USD) of every currently-ON ad set in this
+    campaign -- read live each run so the threshold below tracks a real
+    budget change (like today's $8,100 -> $1,500 drop) automatically,
+    instead of needing a code edit every time the budget moves."""
+    ad_sets = nb.get_ad_sets(ad_account_id, campaign_ids=[campaign_id], page_size=200)
+    total_cents = sum(
+        a["budget"] for a in ad_sets.get("list", [])
+        if a.get("status") == "ON" and a.get("budgetType") == "DAILY"
+    )
+    return total_cents / 100
 
 
 def today_spend_and_roas(ad_account_id: str):
@@ -94,11 +118,17 @@ def main():
     campaign_id = account["campaign_id"]
 
     spend, revenue, roas = today_spend_and_roas(ad_account_id)
+    active_budget = active_daily_budget_usd(ad_account_id, campaign_id)
+    spend_threshold = active_budget * BUDGET_THRESHOLD_PCT
     state = load_state()
     today = utc_today_str()
 
     roas_display = f"{roas:.2f}" if roas is not None else "n/a"
-    print(f"AG | RF today: spend=${spend:.2f} revenue=${revenue:.2f} roas={roas_display}")
+    print(
+        f"AG | RF today: spend=${spend:.2f} revenue=${revenue:.2f} roas={roas_display} "
+        f"(active daily budget=${active_budget:.2f}, trip-wire=${spend_threshold:.2f} "
+        f"[{BUDGET_THRESHOLD_PCT:.0%} of budget])"
+    )
 
     # New day -- if this guard paused the campaign yesterday (or earlier),
     # resume it now so the fresh day's spend starts from zero.
@@ -112,21 +142,21 @@ def main():
         save_state(state)
 
     should_pause = (
-        spend >= SPEND_THRESHOLD_USD
+        spend >= spend_threshold
         and roas is not None
         and roas < ROAS_FLOOR
     )
 
     if should_pause and not state.get("paused_by_guard"):
         print(
-            f"TRIP: spend ${spend:.2f} >= ${SPEND_THRESHOLD_USD:.2f} and "
+            f"TRIP: spend ${spend:.2f} >= ${spend_threshold:.2f} and "
             f"roas {roas_display} < {ROAS_FLOOR:.2f} -- pausing campaign {campaign_id}"
         )
         if args.execute:
             nb.update_campaign_status(campaign_id, "OFF")
         log_line(
             f"PAUSED -- spend=${spend:.2f} revenue=${revenue:.2f} roas={roas_display} "
-            f"(threshold ${SPEND_THRESHOLD_USD:.2f}/{ROAS_FLOOR:.2f}) -- campaign {campaign_id}"
+            f"(threshold ${spend_threshold:.2f}/{ROAS_FLOOR:.2f}) -- campaign {campaign_id}"
             + (" [dry-run]" if not args.execute else "")
         )
         state["paused_by_guard"] = True
