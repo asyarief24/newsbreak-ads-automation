@@ -1,20 +1,30 @@
-name: AG | RF spend/ROAS guard (every 2 hours)
+name: AG | RF spend/ROAS guard (every 30 min)
 
 # LIVE from the start (user-specified rule, 2026-12-10): pauses the "AG | RF"
-# NewsBreak campaign if TODAY's spend crosses $200 while TODAY's ROAS is
-# still under 1.0 (not profitable). Complements, not replaces,
-# newsbreak-campaign-safeguard's own tuned Layer 1 (every 30 min, $20/$40
-# min spend, 0.5 ROAS floor) -- see rf_spend_guard.py's own docstring for
-# why both exist.
+# NewsBreak campaign if TODAY's spend crosses 20% of the account's own
+# active daily budget while TODAY's ROAS is still under 1.0 (not
+# profitable) -- see rf_spend_guard.py's own docstring for the full
+# derivation. newsbreak-campaign-safeguard's own Layer 1 (every 30 min,
+# $20/$40 min spend, 0.5 ROAS floor) is currently disabled (schedule
+# removed 2026-12-11 at the user's request), so this is now the ONLY
+# automated guard on this account.
+#
+# Tightened from every 2 hours to every 30 min on 2026-12-11 (user's
+# call) for the same reason: with campaign-safeguard's own 30-min layer
+# off, this script alone decides how much extra spend can accumulate past
+# the trip-wire before it's caught -- doubly worth tightening while the
+# account is actively being scaled up (budget, bid, and creative supply
+# all changing at once), not just left alone at the old cadence.
 on:
   schedule:
-    # Offset 7 minutes past the hour (not :00) -- GitHub's own docs warn
-    # schedules anchored exactly on the hour share the same trigger instant
-    # as a huge number of other repos worldwide and can be delayed/dropped
-    # during high load. Confirmed live 2026-12-11: "0 */2 * * *" produced
-    # zero runs over ~24h despite being state=active (verified via the
-    # Actions API) -- switched off the top-of-hour slot to avoid that.
-    - cron: "7 */2 * * *"
+    # Offset 7/37 minutes past the hour (not :00/:30) -- GitHub's own docs
+    # warn schedules anchored exactly on the hour/half-hour share the same
+    # trigger instant as a huge number of other repos worldwide and can be
+    # delayed/dropped during high load. Confirmed live 2026-12-11:
+    # "0 */2 * * *" produced zero runs over ~24h despite being
+    # state=active (verified via the Actions API) -- switched off the
+    # top-of-hour slot to avoid that; same offset kept here.
+    - cron: "7,37 * * * *"
   workflow_dispatch: {}
 
 permissions:

@@ -17,14 +17,19 @@ bar than the old $200, since more spend should be let through before
 judging a single day's ROAS, given how much day-to-day ROAS has swung in
 this account's own real history (0.43 to 2.19 over the trailing 30 days).
 
-This is NOT a replacement for campaign_safeguard.py's existing Layer 1
-(ROAS-vs-spend throttle, $20/$40 min spend, 0.5 ROAS floor) -- that one
-already runs every 30 min and would normally catch a genuine same-day
-crash well before $200 of spend. This script is a second, more patient
-backstop with a higher ROAS bar (1.0, i.e. "not profitable" rather than
-"badly underwater") that only trips once real money (not just $20-40) is
-on the line -- it exists to catch a campaign sitting at, say, 0.6-0.9 ROAS
-with real spend, which Layer 1's lower 0.5 floor would let keep running.
+Originally designed as a second, more patient backstop alongside
+campaign_safeguard.py's own Layer 1 (ROAS-vs-spend throttle, $20/$40 min
+spend, 0.5 ROAS floor, every 30 min) -- a higher ROAS bar (1.0, i.e. "not
+profitable" rather than "badly underwater") that only trips once real
+money is on the line, catching a campaign sitting at, say, 0.6-0.9 ROAS
+that Layer 1's lower 0.5 floor would let keep running.
+
+campaign_safeguard.py's own schedule was disabled 2026-12-11 at the
+user's request (ad-hogging-safeguard.yml and campaign-safeguard.yml both
+lost their schedule triggers that day, manual workflow_dispatch only) --
+this script is now the ONLY automated guard on this account, which is why
+its own cadence was tightened from every 2 hours to every 30 min the same
+day (see rf-spend-guard.yml's own comment).
 
 Pauses at the CAMPAIGN level (update_campaign_status), matching the user's
 own words ("pause the campaign") and staying correct regardless of which
