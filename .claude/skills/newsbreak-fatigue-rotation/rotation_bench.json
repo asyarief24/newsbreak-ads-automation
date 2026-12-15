@@ -2,6 +2,12 @@
   "_comment": "Paused ads worth reconsidering before building fresh creative from scratch. Ranked best-first by last known ROAS. Updated manually whenever a bench candidate gets promoted/retired or a new ad gets paused into the bench -- not auto-maintained by any script yet.",
   "bench": [
     {
+      "ad_id": "2131612408229830658",
+      "name": "IMG 2 V 22",
+      "last_roas": 0.0,
+      "note": "auto-paused 2026-12-15 by fatigue_rotation.py -- EARLY_KILL ($29.12 spend, 0 conversions), 1st time"
+    },
+    {
       "ad_id": "2118195989830193154",
       "name": "IMG d7a9c3cd",
       "last_roas": 0.92,
@@ -22,7 +28,7 @@
     {
       "ad_id": "2122465036242055169",
       "name": "IMG 2 V 6",
-      "last_roas": 0.80,
+      "last_roas": 0.8,
       "note": "seniors angle, bold-text format"
     },
     {
@@ -64,25 +70,25 @@
     {
       "ad_id": "2122462814259179521",
       "name": "IMG 2 V 4",
-      "last_roas": 0.00,
+      "last_roas": 0.0,
       "note": "killed by ad_hogging_safeguard's lifetime backstop 2026-12-10 -- dud: $15.82 lifetime spend, 0 purchases. A real (if small-sample) negative verdict, not just thin/undertested data -- lower priority than the other bench entries if a slot opens up"
     },
     {
       "ad_id": "2122465614962360321",
       "name": "IMG 2 V 7",
-      "last_roas": 0.00,
+      "last_roas": 0.0,
       "note": "undertested (<$20 lifetime spend, 0 conversions)"
     },
     {
       "ad_id": "2122472915018448898",
       "name": "IMG 2 V 14",
-      "last_roas": 0.00,
+      "last_roas": 0.0,
       "note": "undertested (<$10 lifetime spend, 0 conversions)"
     },
     {
       "ad_id": "2122473088524222465",
       "name": "IMG 2 V 15",
-      "last_roas": 0.00,
+      "last_roas": 0.0,
       "note": "undertested (<$20 lifetime spend, 0 conversions)"
     }
   ]
